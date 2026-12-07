@@ -1,0 +1,70 @@
+// ФАЙЛ 3: кнопка в редакторе и запуск генерации
+#include <Geode/modify/EditorUI.hpp>
+#include "Layout.hpp"
+#include "Decor.hpp"
+
+using namespace geode::prelude;
+
+static void generate(EditorUI* ui, LevelEditorLayer* lel) {
+    auto mod = Mod::get();
+    int segments   = (int)mod->getSettingValue<int64_t>("segments");
+    bool doLayout  = mod->getSettingValue<bool>("layout");
+    bool doDeco    = mod->getSettingValue<bool>("deco");
+    int difficulty = (int)mod->getSettingValue<int64_t>("difficulty");
+    int64_t seed   = mod->getSettingValue<int64_t>("seed");
+
+    al::Gen g{lel, CCArray::create(),
+              std::mt19937(seed ? (unsigned)seed : std::random_device{}()),
+              difficulty};
+
+    // Старт: центр экрана редактора, по сетке
+    auto win = CCDirector::get()->getWinSize();
+    auto p = lel->m_objectLayer->convertToNodeSpace(ccp(win.width / 2, win.height / 2));
+    float x = std::floor(p.x / al::G) * al::G + al::G / 2;
+
+    for (int s = 0; s < segments; s++) {
+        float start = x;
+        if (doLayout) {
+            int w = al::randomPattern(g, x);
+            x += (w + g.gap()) * al::G;
+        } else {
+            x += 10 * al::G;
+        }
+        if (doDeco) al::decorate(g, start, x);
+    }
+
+    // Выделяем всё созданное: можно сразу двигать или удалить
+    ui->selectObjects(g.created, false);
+
+    FLAlertLayer::create(
+        "Готово",
+        fmt::format("Создано объектов: {}.\nОни выделены: нажми Delete, если не понравилось.", g.created->count()),
+        "OK"
+    )->show();
+}
+
+class $modify(AutoUI, EditorUI) {
+    bool init(LevelEditorLayer* lel) {
+        if (!EditorUI::init(lel)) return false;
+
+        auto spr = ButtonSprite::create("Auto", 40, true, "bigFont.fnt", "GJ_button_04.png", 30.f, .6f);
+        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(AutoUI::onAuto));
+        auto menu = CCMenu::create();
+        menu->addChild(btn);
+        auto win = CCDirector::get()->getWinSize();
+        menu->setPosition({win.width - 40.f, win.height - 80.f});
+        this->addChild(menu);
+        return true;
+    }
+
+    void onAuto(CCObject*) {
+        geode::createQuickPopup(
+            "Auto Layout",
+            "Сгенерировать лайоут и декор?\n<cy>Сначала сохрани уровень.</c>",
+            "Отмена", "Да",
+            [this](FLAlertLayer*, bool ok) {
+                if (ok) generate(this, m_editorLayer);
+            }
+        );
+    }
+}; l
